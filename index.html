@@ -40,7 +40,8 @@ const $=id=>document.getElementById(id);
 const sb=supabase.createClient(APP_CONFIG.SUPABASE_URL,APP_CONFIG.SUPABASE_ANON_KEY);
 async function load(session){
   const {data,error}=await sb.from('report').select('html').eq('id',1).maybeSingle();
-  if(error||!data){await sb.auth.signOut();throw new Error('此帳號未被授權檢視報告');}
+  if(error){await sb.auth.signOut();throw new Error('讀取失敗：'+error.message);}
+  if(!data){await sb.auth.signOut();throw new Error('登入成功，但沒有可讀取的報告：帳號未在白名單，或報告內容尚未上傳（請執行 seed.py）');}
   const {data:u}=await sb.storage.from('report-files').createSignedUrl('architecture.pdf',3600);
   const html=data.html.replaceAll('__PDF_URL__',u?u.signedUrl:'#');
   $('frame').srcdoc=html;
@@ -51,7 +52,7 @@ $('login').addEventListener('submit',async e=>{
   e.preventDefault();$('err').textContent='';$('go').disabled=true;
   try{
     const {data,error}=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
-    if(error)throw new Error('帳號或密碼錯誤');
+    if(error)throw new Error(/invalid login/i.test(error.message)?'帳號或密碼錯誤':'登入失敗：'+error.message);
     await load(data.session);
   }catch(x){$('err').textContent=x.message}
   $('go').disabled=false;

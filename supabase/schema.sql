@@ -34,3 +34,6 @@ create policy "allowlisted files" on storage.objects
 
 -- 加入白名單（改成你的信箱）
 -- insert into public.allowed_users(email) values ('ericyeh@ntsu.edu.tw');
+
+-- 專案未自動授權新表給登入角色，需明確授權
+grant select on public.report, public.allowed_users to authenticated;
