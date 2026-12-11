@@ -29,16 +29,28 @@ button:disabled{opacity:.6}
   <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
   <label for="pw">密碼</label><input id="pw" type="password" autocomplete="current-password" required>
   <button id="go">登入</button>
+  <a href="#" id="forgot" style="display:block;text-align:center;margin-top:14px;font-size:13px;color:#4f46e5">忘記密碼？寄送重設連結</a>
   <div id="err" role="alert"></div>
 </form>
-<div id="app"><div id="bar"><span id="who"></span><button id="out">登出</button></div><iframe id="frame" sandbox="allow-scripts allow-popups allow-modals" title="報告"></iframe></div>
+<form class="box" id="setpw" style="display:none">
+  <h1>設定新密碼</h1>
+  <p class="s">請輸入至少 8 碼的新密碼。</p>
+  <label for="np">新密碼</label><input id="np" type="password" autocomplete="new-password" minlength="8" required>
+  <label for="np2">再次輸入</label><input id="np2" type="password" autocomplete="new-password" minlength="8" required>
+  <button id="spgo">更新密碼</button>
+  <a href="#" id="spcancel" style="display:none;text-align:center;margin-top:14px;font-size:13px;color:#4f46e5">取消</a>
+  <div id="sperr" role="alert" style="font-size:13px;margin-top:12px;min-height:18px"></div>
+</form>
+<div id="app"><div id="bar"><span id="who"></span><span><button id="chg" style="background:#eef2f9;color:#1b2438;margin-right:6px">變更密碼</button><button id="out">登出</button></span></div><iframe id="frame" sandbox="allow-scripts allow-popups allow-modals" title="報告"></iframe></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const sb=supabase.createClient(APP_CONFIG.SUPABASE_URL,APP_CONFIG.SUPABASE_ANON_KEY);
+let recovering=false;
 async function load(session){
+  if(recovering)return;
   const {data,error}=await sb.from('report').select('html').eq('id',1).maybeSingle();
   if(error){await sb.auth.signOut();throw new Error('讀取失敗：'+error.message);}
   if(!data){await sb.auth.signOut();throw new Error('登入成功，但沒有可讀取的報告：帳號未在白名單，或報告內容尚未上傳（請執行 seed.py）');}
@@ -58,6 +70,29 @@ $('login').addEventListener('submit',async e=>{
   $('go').disabled=false;
 });
 $('out').onclick=async()=>{await sb.auth.signOut();$('frame').srcdoc='';$('app').style.display='none';$('login').style.display='';$('pw').value=''};
+const spMsg=(t,ok)=>{$('sperr').style.color=ok?'#047857':'#dc2626';$('sperr').textContent=t};
+function showSetPw(cancelable){$('login').style.display='none';$('app').style.display='none';$('setpw').style.display='';$('spcancel').style.display=cancelable?'block':'none';spMsg('')}
+$('forgot').onclick=async e=>{
+  e.preventDefault();const em=$('em').value.trim();
+  if(!em){$('err').style.color='#dc2626';$('err').textContent='請先在上方輸入 Email';return}
+  const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
+  $('err').style.color=error?'#dc2626':'#047857';
+  $('err').textContent=error?'寄送失敗：'+error.message:'若此信箱已註冊，重設連結已寄出，請查看信箱。';
+};
+$('chg').onclick=()=>showSetPw(true);
+$('spcancel').onclick=e=>{e.preventDefault();$('setpw').style.display='none';$('app').style.display='flex'};
+$('setpw').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if($('np').value!==$('np2').value){spMsg('兩次輸入的密碼不一致');return}
+  $('spgo').disabled=true;
+  const {error}=await sb.auth.updateUser({password:$('np').value});
+  $('spgo').disabled=false;
+  if(error){spMsg('更新失敗：'+error.message);return}
+  spMsg('密碼已更新',true);recovering=false;$('np').value=$('np2').value='';
+  const {data}=await sb.auth.getSession();
+  setTimeout(()=>{$('setpw').style.display='none';if(data.session)load(data.session).catch(x=>{$('login').style.display='';$('err').textContent=x.message})},800);
+});
+sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'){recovering=true;setTimeout(()=>showSetPw(false),0)}});
 sb.auth.getSession().then(({data})=>{if(data.session)load(data.session).catch(()=>{})});
 </script>
 </body>
