@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>校園網路報告｜登入</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;background:#f5f7fb;color:#1b2438;min-height:100vh;display:grid;place-items:center}
+.box{background:#fff;border:1px solid #d6deec;border-radius:16px;padding:32px;width:min(380px,92vw);box-shadow:0 8px 30px #1b243812}
+h1{font-size:20px;margin-bottom:4px}p.s{color:#5b6985;font-size:14px;margin-bottom:20px}
+label{display:block;font-size:13px;color:#5b6985;margin:12px 0 4px}
+input{width:100%;padding:10px 12px;border:1px solid #d6deec;border-radius:10px;font-size:15px}
+button{width:100%;margin-top:20px;padding:11px;border:0;border-radius:10px;background:#4f46e5;color:#fff;font-size:15px;cursor:pointer}
+button:disabled{opacity:.6}
+#err{color:#dc2626;font-size:13px;margin-top:12px;min-height:18px}
+#app{position:fixed;inset:0;display:none;flex-direction:column;background:#f5f7fb}
+#bar{display:flex;justify-content:space-between;align-items:center;padding:6px 14px;font-size:13px;background:#fff;border-bottom:1px solid #d6deec}
+#bar button{width:auto;margin:0;padding:5px 14px;font-size:13px}
+#frame{flex:1;border:0;width:100%}
+@media print{#bar{display:none}}
+</style>
+</head>
+<body>
+<form class="box" id="login">
+  <h1>國立體育大學 校園網路報告</h1>
+  <p class="s">僅限授權人員，請登入後檢視。</p>
+  <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+  <label for="pw">密碼</label><input id="pw" type="password" autocomplete="current-password" required>
+  <button id="go">登入</button>
+  <div id="err" role="alert"></div>
+</form>
+<div id="app"><div id="bar"><span id="who"></span><button id="out">登出</button></div><iframe id="frame" sandbox="allow-scripts allow-popups allow-modals" title="報告"></iframe></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const sb=supabase.createClient(APP_CONFIG.SUPABASE_URL,APP_CONFIG.SUPABASE_ANON_KEY);
+async function load(session){
+  const {data,error}=await sb.from('report').select('html').eq('id',1).maybeSingle();
+  if(error||!data){await sb.auth.signOut();throw new Error('此帳號未被授權檢視報告');}
+  const {data:u}=await sb.storage.from('report-files').createSignedUrl('architecture.pdf',3600);
+  const html=data.html.replaceAll('__PDF_URL__',u?u.signedUrl:'#');
+  $('frame').srcdoc=html;
+  $('who').textContent=session.user.email;
+  $('login').style.display='none';$('app').style.display='flex';
+}
+$('login').addEventListener('submit',async e=>{
+  e.preventDefault();$('err').textContent='';$('go').disabled=true;
+  try{
+    const {data,error}=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
+    if(error)throw new Error('帳號或密碼錯誤');
+    await load(data.session);
+  }catch(x){$('err').textContent=x.message}
+  $('go').disabled=false;
+});
+$('out').onclick=async()=>{await sb.auth.signOut();$('frame').srcdoc='';$('app').style.display='none';$('login').style.display='';$('pw').value=''};
+sb.auth.getSession().then(({data})=>{if(data.session)load(data.session).catch(()=>{})});
+</script>
+</body>
+</html>
